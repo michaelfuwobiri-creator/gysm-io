@@ -6,7 +6,7 @@
   min-height: 100vh;
   background: var(--bg);
   color: #ecf1f8;
-  font-family: Arial, Tahoma, sans-serif;
+  font-family: Arial, "Noto Sans Arabic", Tahoma, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   color-scheme: dark;
@@ -34,7 +34,7 @@
   outline-offset: 4px;
 }
 .topbar {
-  height: 76px;
+  height: 64px;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -108,14 +108,14 @@
 .content {
   max-width: 1540px;
   margin: auto;
-  padding: 30px 4% 40px;
+  padding: 22px 4% 40px;
 }
 .heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 .eyebrow,
 .step {
@@ -126,7 +126,7 @@
   margin: 0 0 8px;
 }
 .heading h1 {
-  font-size: clamp(26px, 3vw, 36px);
+  font-size: clamp(26px, 3vw, 32px);
   letter-spacing: -1.3px;
   font-weight: 600;
   line-height: 1.25;
@@ -208,7 +208,7 @@
   background: linear-gradient(115deg, #141f2b, #101722);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 18px 0;
+  padding: 12px 0;
 }
 .stats > div {
   display: flex;
@@ -234,7 +234,7 @@
   color: #f7ca7b;
 }
 .notice {
-  min-height: 30px;
+  min-height: 26px;
   padding: 6px 0;
   color: #c6d5e6;
   font-size: 11px;
@@ -257,7 +257,7 @@
   margin-bottom: 0;
 }
 .panelHead {
-  padding: 20px 22px 16px;
+  padding: 16px 22px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -725,4 +725,12 @@
   .shell * {
     transition: none !important;
   }
+}
+
+.shell[dir="rtl"] {
+  font-family: "Noto Sans Arabic", Arial, sans-serif;
+}
+.spark {
+  display: inline-flex;
+  vertical-align: middle;
 }

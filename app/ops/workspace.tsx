@@ -1,4 +1,6 @@
 "use client";
+import "@fontsource/noto-sans-arabic/arabic-400.css";
+import "@fontsource/noto-sans-arabic/arabic-600.css";
 import { useEffect, useRef, useState } from "react";
 import { createLiveApi, createMockApi, OpsError } from "@/lib/ops/api";
 import { verifyChain } from "@/lib/ops/audit";
@@ -184,7 +186,9 @@ export default function OpsWorkspace() {
             <p className={styles.eyebrow}>{t("championship")}</p>
             <h1>
               {t("workspace")}
-              <span className={styles.spark}>✦</span>
+              <span className={styles.spark}>
+                <Icon kind="shield" />
+              </span>
             </h1>
             <p className={styles.muted}>{t("subtitle")}</p>
           </div>
