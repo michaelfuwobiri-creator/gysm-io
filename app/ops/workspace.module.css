@@ -734,3 +734,28 @@
   display: inline-flex;
   vertical-align: middle;
 }
+
+@media (max-width: 760px) {
+  .replays {
+    grid-template-columns: 1fr;
+  }
+  .replay {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .replay strong {
+    grid-row: span 2;
+  }
+  .replayAction {
+    justify-content: end;
+  }
+  .brand {
+    gap: 8px;
+  }
+  .brand strong {
+    font-size: 20px;
+  }
+  .version {
+    display: none;
+  }
+}
