@@ -132,7 +132,13 @@ export function createLiveApi(base: string, getToken?: () => Promise<string | nu
     path: string,
     body?: Invoice | Decision,
   ): Promise<Snapshot> {
-    const token = await getToken?.();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const token = await Promise.race([
+      Promise.resolve().then(() => getToken?.()),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new OpsError(408, "Session lookup timed out")), 15000);
+      }),
+    ]).finally(() => clearTimeout(timer));
     if (getToken && !token) throw new OpsError(401, "Sign in to use Live API Mode");
     const response = await fetch(`${root}${path}`, {
       method: body ? "POST" : "GET",

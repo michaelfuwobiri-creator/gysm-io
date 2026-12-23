@@ -218,3 +218,18 @@ describe("authenticated Ops live adapter", () => {
     } finally { vi.unstubAllGlobals(); vi.stubGlobal("crypto", webcrypto); }
   });
 });
+
+describe("Live API session timeout", () => {
+  it("times out a stalled token provider without making an API request", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const request = createLiveApi("/api/ops", () => new Promise(() => {})).list();
+      const result = expect(request).rejects.toMatchObject({ status: 408 });
+      await vi.advanceTimersByTimeAsync(15000);
+      await result;
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); vi.stubGlobal("crypto", webcrypto); }
+  });
+});

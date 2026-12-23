@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { randomBytes, randomUUID, createHmac } from 'node:crypto';
 import { Pool } from 'pg';
 import { OpsStore, type Identity } from '../src/store';
-import { createApp } from '../src/app';
+import { createApp } from '../src/ops-application';
 import { browserIdentity } from '../src/security';
 import { runtimeDatabaseUrl } from '../src/config';
 import { fixtures } from '../../../lib/ops/fixtures';
