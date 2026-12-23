@@ -124,7 +124,7 @@ export function createMockApi(): OpsApi {
   };
 }
 /** No credentials in the browser config. Backend must authenticate the session and resolve tenant server-side. */
-export function createLiveApi(base: string): OpsApi {
+export function createLiveApi(base: string, getToken?: () => Promise<string | null>): OpsApi {
   const root = base.trim().replace(/\/$/, "");
   if (!root.startsWith("/") || root.startsWith("//") || /[?#\\]/.test(root))
     throw new OpsError(422, "Use a same-origin API path");
@@ -132,10 +132,16 @@ export function createLiveApi(base: string): OpsApi {
     path: string,
     body?: Invoice | Decision,
   ): Promise<Snapshot> {
+    const token = await getToken?.();
+    if (getToken && !token) throw new OpsError(401, "Sign in to use Live API Mode");
     const response = await fetch(`${root}${path}`, {
       method: body ? "POST" : "GET",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(path === "/invoices/replay" ? { "Idempotency-Key": crypto.randomUUID() } : {}),
+      },
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(15000),
     });
@@ -150,7 +156,7 @@ export function createLiveApi(base: string): OpsApi {
     return data;
   }
   return {
-    ingest: (invoice) => request("/webhooks/invoice", invoice),
+    ingest: (invoice) => request("/invoices/replay", invoice),
     list: () => request("/approvals"),
     decide: (id, decision) =>
       request(`/approvals/${encodeURIComponent(id)}/decision`, decision),

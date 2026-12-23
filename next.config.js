@@ -16,10 +16,15 @@ const nextConfig = {
     formats: ["image/avif", "image/webp"],
   },
   async rewrites() {
+    const opsOrigin = process.env.OPS_API_ORIGIN;
+    if (opsOrigin && (new URL(opsOrigin).origin !== opsOrigin || !opsOrigin.startsWith('https://'))) {
+      throw new Error('OPS_API_ORIGIN must be an HTTPS origin without a path');
+    }
     return {
       // Runs before the /api/mcp route so Glama can verify GYSM owns the
       // connector (see app/api/glama-claim/route.ts).
       beforeFiles: [
+        ...(opsOrigin ? [{ source: "/api/ops/:path*", destination: `${opsOrigin}/api/ops/:path*` }] : []),
         { source: "/api/mcp/.well-known/glama.json", destination: "/api/glama-claim" },
       ],
     };

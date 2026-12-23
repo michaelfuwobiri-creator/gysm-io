@@ -46,7 +46,15 @@ Open `/ops`. No new credentials, migrations, LLM calls or paid integrations are 
   a privileged browser user can recompute the chain. A production backend needs
   append-only permissions, serialized chain heads, backups and external anchoring.
 
-## Typed Live API contract — backend adapter still required
+## Live API control plane
+
+The Nest implementation, executable migration, deployment configuration, security
+contract and activation steps are in [`backend/ops`](../../backend/ops/README.md).
+The earlier schema below is a historical design reference; use only the backend
+migration for the new isolated database. Live Mode needs configured credentials
+and an administrator-provisioned tenant. Mock Mode remains the default.
+
+## Original prototype contract (historical)
 
 Demo Mock Mode is ON by default. The same-origin base path defaults to `/api/ops`.
 Click Live API Mode to GET its approvals snapshot. Switching commits only after a
