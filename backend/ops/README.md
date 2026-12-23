@@ -75,17 +75,23 @@ cookie-CSRF, and explicit origin checks restrict browsers further. Same-domain
 routing removes external CORS/cookie forwarding complexity, not authentication.
 
 - `GET /api/ops/health`: process-only status, database explicitly not checked.
-- `GET /api/ops/approvals`: authenticated tenant snapshot; private, no-store.
+- `GET /api/ops/snapshot`: authenticated combined workspace state; private, no-store.
+- `GET /api/ops/approvals?tenant_id=<uuid>&status=pending`: `{ items }` containing
+  approvals from the authenticated tenant. Optional status is pending/approved/rejected.
+- `GET /api/ops/audit-logs?tenant_id=<uuid>`: `{ items }` in chain/sequence order.
+  A supplied tenant filter must equal the authenticated tenant, otherwise 403.
+  The current audit format still uses random UUID ids; do not sort them by id.
+  Master-spec hash version and ordered-id migration remain unresolved.
 - `POST /api/ops/invoices/replay`: authenticated synthetic replay for existing UI
   buttons; UUID `Idempotency-Key`. Not a provider webhook.
 - `POST /api/ops/approvals/:id/decision`: CEO-only, validates decision/reason;
-  repeated/concurrent decisions yield 409 without another audit append.
+  success returns HTTP 200; repeated/concurrent decisions yield 409 without another audit append.
 - `POST /api/ops/webhooks/invoice`: provider HMAC required. Exact signed JSON:
   `{ tenant_id, timestamp, idempotency_key, invoice }`. UUID tenant and key;
   timestamp must be within five minutes. Header `x-gysm-signature-256` is `sha256=`
   plus lowercase HMAC-SHA256 hex over exact UTF-8 body bytes. Timestamp and tenant
   are inside signed bytes. Response acknowledges intake, never returns the ledger.
-  Shared webhook secret grants intake authority across provisioned tenants.
+  Success returns HTTP 202. Shared webhook secret grants intake authority across provisioned tenants.
 
 Duplicate ingestion keys preserve results; different invoice with the same key is
 409. Bodies cap at 128 KiB. DTOs reject caller tenant/actor, totals and unknown
@@ -97,7 +103,10 @@ a 15-second bound, and a failed mode switch preserves the current mock ledger.
 One checked-out PostgreSQL connection handles BEGIN, restricted-role checks,
 authenticated tenant lookup, transaction-local set_config, all queries and
 COMMIT/ROLLBACK. Always released. A tenant advisory transaction lock covers all
-chain writers and snapshots; decisions additionally use FOR UPDATE. Ledger,
+chain writers and snapshots, and the tenant row is locked FOR UPDATE. Decisions
+also lock their approval row. The audit head is read without FOR UPDATE because
+PostgreSQL row locking there requires audit UPDATE rights, forbidden by this role.
+Tenant locking serializes the entire chain, including an empty genesis chain. Ledger,
 approval and audit rows commit together. SELECT/INSERT-only audit grants and
 UPDATE/DELETE/TRUNCATE triggers enforce append-only behavior for the runtime role.
 

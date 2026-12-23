@@ -33,7 +33,7 @@ export class OpsStore {
       } else tenant = identity.tenant;
       await client.query("SELECT set_config('app.current_tenant',$1,true)", [tenant]);
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [tenant]);
-      if (!(await client.query('SELECT id FROM ops.tenants WHERE id=$1', [tenant])).rows.length) throw new NotFoundException('Tenant not found');
+      if (!(await client.query('SELECT id FROM ops.tenants WHERE id=$1 FOR UPDATE', [tenant])).rows.length) throw new NotFoundException('Tenant not found');
       const value = await work(client, tenant);
       await client.query('COMMIT');
       return value;
@@ -53,7 +53,13 @@ export class OpsStore {
     await client.query(`INSERT INTO ops.audit_logs (${auditColumns}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [entry.id, tenant, entry.created_at, action, actor, target_ref, payload, entry.payload_hash, entry.prev_hash, entry.entry_hash]);
   }
-  list(identity: Identity) { return this.transaction(identity, (client, tenant) => this.snapshot(client, tenant)); }
+  list(identity: Identity, requestedTenant?: string) {
+    return this.transaction(identity, (client, tenant) => {
+      // Query filters never select the RLS context or confer membership.
+      if (requestedTenant && requestedTenant.toLowerCase() !== tenant.toLowerCase()) throw new ForbiddenException('Tenant not authorized');
+      return this.snapshot(client, tenant);
+    });
+  }
   ingest(identity: Identity, invoice: Invoice, key: string) {
     return this.transaction(identity, async (client, tenant) => {
       const existing = (await client.query('SELECT invoice FROM ops.ingestion_events WHERE tenant_id=$1 AND idempotency_key=$2', [tenant,key])).rows[0];

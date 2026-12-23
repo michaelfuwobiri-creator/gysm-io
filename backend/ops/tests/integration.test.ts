@@ -93,7 +93,7 @@ test('rollback leaves neither ledger nor audit changes', async () => {
 });
 test('HTTP snapshot verifies with the frontend verifier; anonymous and invalid input are rejected',async () => {
   assert.equal((await fetch(`${base}/api/ops/approvals`)).status,401);
-  const res=await fetch(`${base}/api/ops/approvals`,{headers:{Authorization:'Bearer test-a'}});
+  const res=await fetch(`${base}/api/ops/snapshot`,{headers:{Authorization:'Bearer test-a'}});
   assert.equal(res.status,200);
   assert.match(res.headers.get('cache-control') || '',/no-store/);
   assert.ok(await verifyChain((await res.json()).audit_logs));
@@ -103,8 +103,8 @@ test('HTTP snapshot verifies with the frontend verifier; anonymous and invalid i
 test('signed webhook roundtrip persists hashes and rejects signature changes and expired deliveries',async () => {
   const body=JSON.stringify({tenant_id:tenantB,timestamp:new Date().toISOString(),idempotency_key:randomUUID(),invoice:fixtures[0]});
   const headers={'Content-Type':'application/json','x-gysm-signature-256':`sha256=${createHmac('sha256',key).update(body).digest('hex')}`};
-  assert.equal((await fetch(`${base}/api/ops/webhooks/invoice`,{method:'POST',headers,body})).status,201);
-  assert.equal((await fetch(`${base}/api/ops/webhooks/invoice`,{method:'POST',headers,body})).status,201);
+  assert.equal((await fetch(`${base}/api/ops/webhooks/invoice`,{method:'POST',headers,body})).status,202);
+  assert.equal((await fetch(`${base}/api/ops/webhooks/invoice`,{method:'POST',headers,body})).status,202);
   assert.equal((await fetch(`${base}/api/ops/webhooks/invoice`,{method:'POST',headers,body:body+' '})).status,401);
   const expired=JSON.stringify({tenant_id:tenantB,timestamp:'2000-01-01T00:00:00Z',idempotency_key:randomUUID(),invoice:fixtures[0]});
   assert.equal((await fetch(`${base}/api/ops/webhooks/invoice`,{method:'POST',headers:{...headers,'x-gysm-signature-256':`sha256=${createHmac('sha256',key).update(expired).digest('hex')}`},body:expired})).status,422);
@@ -158,4 +158,33 @@ test('embedded Next Node adapter handles concurrent requests without listening i
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/ops/approvals`)).status,401);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/not-ops`)).status,404);
   } finally { await new Promise<void>((resolve,reject) => server.close(error => error ? reject(error) : resolve())); }
+});
+
+test('master-spec reads filter only the authenticated tenant and return items', async () => {
+  const headers={Authorization:'Bearer test-a'};
+  const pending=await fetch(`${base}/api/ops/approvals?tenant_id=${tenantA}&status=pending`,{headers});
+  assert.equal(pending.status,200);
+  const result=await pending.json();
+  assert.deepEqual(Object.keys(result),['items']);
+  assert.ok(result.items.every((row: any) => row.status==='pending' && row.tenant_id===tenantA));
+  const audit=await fetch(`${base}/api/ops/audit-logs?tenant_id=${tenantA}`,{headers});
+  assert.equal(audit.status,200);
+  assert.ok(await verifyChain((await audit.json()).items));
+  assert.equal((await fetch(`${base}/api/ops/approvals?tenant_id=${tenantB}`,{headers})).status,403);
+  assert.equal((await fetch(`${base}/api/ops/audit-logs?tenant_id=${tenantB}`,{headers})).status,403);
+  assert.equal((await fetch(`${base}/api/ops/approvals?status=unknown`,{headers})).status,422);
+  assert.equal((await fetch(`${base}/api/ops/audit-logs?tenant_id=bad`,{headers})).status,422);
+  assert.equal((await fetch(`${base}/api/ops/audit-logs`)).status,401);
+});
+test('HTTP decision returns 200 once and duplicate is 409 without audit growth', async () => {
+  const before=await store.ingest(a,fixtures[0],randomUUID());
+  const approval=before.approvals.find(row => row.status==='pending')!;
+  const options={method:'POST',headers:{Authorization:'Bearer test-a','Content-Type':'application/json'},body:JSON.stringify({decision:'approved'})};
+  const response=await fetch(`${base}/api/ops/approvals/${approval.id}/decision`,options);
+  assert.equal(response.status,200);
+  const decided=await response.json();
+  assert.ok(await verifyChain(decided.audit_logs));
+  const duplicate=await fetch(`${base}/api/ops/approvals/${approval.id}/decision`,options);
+  assert.equal(duplicate.status,409);
+  assert.equal((await store.list(a)).audit_logs.length,decided.audit_logs.length);
 });

@@ -163,7 +163,7 @@ export function createLiveApi(base: string, getToken?: () => Promise<string | nu
   }
   return {
     ingest: (invoice) => request("/invoices/replay", invoice),
-    list: () => request("/approvals"),
+    list: () => request("/snapshot"),
     decide: (id, decision) =>
       request(`/approvals/${encodeURIComponent(id)}/decision`, decision),
   };
