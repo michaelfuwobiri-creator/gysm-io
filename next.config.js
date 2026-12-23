@@ -9,6 +9,19 @@ const withNextIntl = createNextIntlPlugin('./i18n/request.js');
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  webpack(config, { isServer }) {
+    if (isServer) {
+      // Keep Nest's optional transport discovery out of webpack. Next traces
+      // these installed server-only packages into the API function instead.
+      config.externals.push(({ request }, callback) => {
+        if (/^@nestjs\//.test(request) || request === 'pg') {
+          return callback(null, `commonjs ${request}`);
+        }
+        callback();
+      });
+    }
+    return config;
+  },
   images: {
     // next/image already serves WebP by default; AVIF first when the
     // browser supports it, falling back through the list automatically
