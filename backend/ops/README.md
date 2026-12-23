@@ -1,25 +1,30 @@
 # GYSM Ops — integrated control plane
 
-The existing **gysm** Vercel project now defines two Services in root `vercel.json`:
+The existing **gysm** Vercel project serves the UI at `/ops` and the Nest API at
+`/api/ops/*`, through `pages/api/ops/[[...path]].ts`. Next's Node API route embeds
+one initialized Nest/Express application per warm function instance; it does not
+start another server or proxy to another project. Raw body parsing is delegated
+to Nest so provider HMAC validation sees unchanged bytes. All other Next.js
+pages, APIs, Clerk/Edge middleware and crons retain their existing behavior.
 
-- `web`: existing Next.js application at repository root, including `/ops`.
-- `ops`: Nest 11 / Node 24 at `backend/ops`; handles **only** `/api/ops` and
-  `/api/ops/*`. All other pages and APIs remain with Next.js.
+Vercel Services was tested but rejected because this Next 14 app emits Edge
+middleware, which Services does not support. Embedding Nest avoids a framework
+upgrade or removing existing middleware. Nest/pg are externalized as server-only
+Node dependencies during webpack bundling; Next traces them into the API function.
 
-Both build, deploy and roll back together behind the same domain. The backend
-shares the application's existing Clerk verification configuration. It no longer
-calls the separate `gysm-ops-api` project or reads `OPS_API_ORIGIN`. That project's
-old branch variable can be removed later; this code ignores it. The old project
-is intentionally not deleted as part of this change.
+The backend uses the application's existing Clerk verification configuration.
+It no longer calls `gysm-ops-api` or reads `OPS_API_ORIGIN`. The old project is
+intentionally not deleted as part of this change. UI and API now build, deploy
+and roll back together with the main application.
 
 ## Database: same database, isolated schema and credentials
 
 Existing GYSM `DATABASE_URL` remains unchanged. The Ops service reads **only
 `OPS_DATABASE_URL`**, a pooled connection to the **same Neon database** using the
 restricted `gysm_app` login. It never falls back to the application's owner URL.
-Vercel Services share project environment variables; a schema/role boundary is
+All functions share project environment variables; a schema/role boundary is
 not a separate secrets sandbox. Use separate projects if credential isolation
-between services is required.
+between the UI and Ops backend is required.
 
 All Ops queries and the executable migration target **`ops.*`**, not `public.*`.
 Migration `migrations/001_ops.sql` creates five tables, FORCE RLS, policies,

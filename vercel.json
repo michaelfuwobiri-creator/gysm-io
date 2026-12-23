@@ -17,35 +17,5 @@
       "schedule": "0 9 * * 1"
     }
   ],
-  "services": {
-    "web": {
-      "root": ".",
-      "framework": "nextjs"
-    },
-    "ops": {
-      "root": "backend/ops",
-      "framework": "nestjs",
-      "entrypoint": "src/main.ts"
-    }
-  },
-  "rewrites": [
-    {
-      "source": "/api/ops",
-      "destination": {
-        "service": "ops"
-      }
-    },
-    {
-      "source": "/api/ops/(.*)",
-      "destination": {
-        "service": "ops"
-      }
-    },
-    {
-      "source": "/(.*)",
-      "destination": {
-        "service": "web"
-      }
-    }
-  ]
+  "framework": "nextjs"
 }

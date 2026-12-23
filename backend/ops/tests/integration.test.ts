@@ -142,3 +142,20 @@ test('Ops credentials never fall back to shared owner DATABASE_URL', () => {
     if (owner) process.env.DATABASE_URL=owner; else delete process.env.DATABASE_URL;
   }
 });
+
+test('embedded Next Node adapter handles concurrent requests without listening itself', async () => {
+  const { createServer } = await import('node:http');
+  const { handleOpsRequest } = await import('../src/next-handler');
+  const server = createServer((req,res) => { void handleOpsRequest(req,res); });
+  await new Promise<void>(resolve => server.listen(0,'127.0.0.1',resolve));
+  const port = (server.address() as {port:number}).port;
+  try {
+    const results = await Promise.all(Array.from({length:3},() => fetch(`http://127.0.0.1:${port}/api/ops/health`)));
+    for (const res of results) {
+      assert.equal(res.status,200);
+      assert.equal((await res.json()).service,'gysm-ops');
+    }
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/ops/approvals`)).status,401);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/not-ops`)).status,404);
+  } finally { await new Promise<void>((resolve,reject) => server.close(error => error ? reject(error) : resolve())); }
+});
