@@ -2,6 +2,7 @@
 import "@fontsource/noto-sans-arabic/arabic-400.css";
 import "@fontsource/noto-sans-arabic/arabic-600.css";
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@clerk/nextjs";
 import { createLiveApi, createMockApi, OpsError } from "@/lib/ops/api";
 import { verifyChain } from "@/lib/ops/audit";
 import { fixtures } from "@/lib/ops/fixtures";
@@ -45,6 +46,7 @@ function Icon({
 }
 const empty: Snapshot = { events: [], approvals: [], audit_logs: [] };
 export default function OpsWorkspace() {
+  const { getToken, isLoaded, isSignedIn } = useAuth();
   const [locale, setLocale] = useState<Locale>("en");
   const [mock] = useState(createMockApi);
   const [api, setApi] = useState<OpsApi>(mock);
@@ -105,7 +107,7 @@ export default function OpsWorkspace() {
     setBusy(true);
     setNotice(null);
     try {
-      const next = live ? mock : createLiveApi(base);
+      const next = live ? mock : createLiveApi(base, () => isLoaded && isSignedIn ? getToken() : Promise.resolve(null));
       const data = await next.list();
       setApi(next);
       setLive(!live);

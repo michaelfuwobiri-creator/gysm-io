@@ -192,3 +192,44 @@ describe("live API boundary", () => {
     }
   });
 });
+
+describe("authenticated Ops live adapter", () => {
+  it("sends a fresh bearer token and replay idempotency key without webhook secrets", async () => {
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ events: [], approvals: [], audit_logs: [] }) });
+    vi.stubGlobal("fetch", fetcher);
+    const getToken = vi.fn().mockResolvedValue("session-test-value");
+    try {
+      const api = createLiveApi("/api/ops", getToken);
+      await api.ingest(fixtures[0]);
+      await api.list();
+      expect(getToken).toHaveBeenCalledTimes(2);
+      expect(fetcher.mock.calls[0][0]).toBe("/api/ops/invoices/replay");
+      expect(fetcher.mock.calls[0][1].headers.Authorization).toBe("Bearer session-test-value");
+      expect(fetcher.mock.calls[0][1].headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(fetcher.mock.calls[0][1].headers["x-gysm-signature-256"]).toBeUndefined();
+    } finally { vi.unstubAllGlobals(); vi.stubGlobal("crypto", webcrypto); }
+  });
+  it("fails closed before fetching when no Clerk session exists", async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      await expect(createLiveApi("/api/ops", async () => null).list()).rejects.toMatchObject({ status: 401 });
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); vi.stubGlobal("crypto", webcrypto); }
+  });
+});
+
+describe("Live API session timeout", () => {
+  it("times out a stalled token provider without making an API request", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const request = createLiveApi("/api/ops", () => new Promise(() => {})).list();
+      const result = expect(request).rejects.toMatchObject({ status: 408 });
+      await vi.advanceTimersByTimeAsync(15000);
+      await result;
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); vi.stubGlobal("crypto", webcrypto); }
+  });
+});
