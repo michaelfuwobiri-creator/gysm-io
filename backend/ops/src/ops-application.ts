@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { Body, Controller, Get, Post, Param, Req, Res, Inject, Module, ForbiddenException, UnprocessableEntityException, HttpException, Catch, type ExceptionFilter, type ArgumentsHost, type RawBodyRequest } from '@nestjs/common';
+import { Body, Controller, Get, Post, Param, Req, Res, Inject, Module, ForbiddenException, UnprocessableEntityException, HttpException, Catch, type ExceptionFilter, type ArgumentsHost, type RawBodyRequest, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { json } from 'express';
 import type { Request, Response } from 'express';
@@ -43,10 +43,13 @@ class SafeErrors implements ExceptionFilter {
     res.status(status).json({ statusCode:status, message: error instanceof HttpException ? error.message : 'Ops service unavailable' });
   }
 }
-export async function createApp(options: { store?: OpsStore; identity?: Authenticator; logger?: false } = {}) {
+type AppOptions = { store?: OpsStore; identity?: Authenticator; logger?: false };
+export function createModule(options: AppOptions = {}) {
   @Module({ controllers:[OpsController], providers:[{ provide:OpsStore,useValue:options.store || new OpsStore() },{ provide:IDENTITY,useValue:options.identity || browserIdentity }] })
   class AppModule {}
-  const app = await NestFactory.create(AppModule, { rawBody:true, bodyParser:false, logger:options.logger });
+  return AppModule;
+}
+export function configureApp(app: INestApplication) {
   // Limit input before JSON parsing, retaining EXACT bytes for HMAC verification.
   app.use(json({ limit:'128kb', verify:(req: any,_res,buf) => { req.rawBody=Buffer.from(buf); } }));
   const origins = allowedOrigins();
@@ -54,4 +57,9 @@ export async function createApp(options: { store?: OpsStore; identity?: Authenti
   app.use((_req: Request,res: Response,next: () => void) => { res.setHeader('Cache-Control','private, no-store'); next(); });
   app.useGlobalFilters(new SafeErrors());
   return app;
+}
+
+export async function createApp(options: AppOptions = {}) {
+  const app = await NestFactory.create(createModule(options), { rawBody:true, bodyParser:false, logger:options.logger });
+  return configureApp(app);
 }
