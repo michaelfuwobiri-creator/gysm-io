@@ -1,5 +1,4 @@
 {
-  "framework": "nextjs",
   "crons": [
     {
       "path": "/api/voiie/cron/hunt",
@@ -17,5 +16,6 @@
       "path": "/api/cron/weekly-summary",
       "schedule": "0 9 * * 1"
     }
-  ]
+  ],
+  "framework": "nextjs"
 }
