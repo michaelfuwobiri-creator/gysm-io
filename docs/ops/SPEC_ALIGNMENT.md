@@ -88,7 +88,68 @@ protection, merge, deploy, provision resources, or run live migrations solely
 because this specification was saved. Obtain the approvals required by the tool
 and platform, and verify all master-spec acceptance criteria before release.
 
-## Current blockers (2026-12-23 continuation)
+## User decisions recorded 2026-12-24
+
+Answered by the user in chat on 2026-12-24. These close the matching items in
+"Decisions required" above; anything not listed here is still open.
+
+1. **Preview/staging database — separate Neon branch.** Ops staging tests must
+   write to a dedicated Neon branch (for example `ops-staging`), not to the
+   production database. `OPS_DATABASE_URL` for Preview must hold that branch's
+   restricted `gysm_app` pooled URL, entered by the user in Vercel. Production Ops
+   may still use the `ops.*` schema in the main database once released; that
+   choice is made at release time, not now.
+2. **Audit format — add v2, keep v1.** Existing rows stay canonical-JSON v1 and
+   must keep verifying; nothing is rewritten. New rows use a versioned v2 entry:
+   `sha256(prev_hash | tenant_id | action | target_ref | payload_hash)` with an
+   explicit `format_version`, UTF-8 bytes, a defined escape for `|` and `\`, and
+   separate `actor_type` / `actor_id`. Producer, persistence and the frontend
+   verifier change together; the verifier dispatches on `format_version`.
+   Chain order stays the database sequence (`seq`), and reads order by it.
+   **Locking:** the user accepts the documented alternative to audit-row
+   `SELECT ... FOR UPDATE`: tenant advisory transaction lock plus tenant row
+   `FOR UPDATE`, then read the audit head. The runtime role keeps SELECT/INSERT
+   only on `ops.audit_logs`; UPDATE is never granted for locking.
+3. **Theme — white with fuchsia accents is authoritative.** The master spec's
+   dark-mode line is superseded; do not restyle `/ops` dark.
+4. **Approval permissions — keep the current rule.** Personal workspace owners
+   decide their own requests; in a Clerk organization only members whose signed
+   token carries `org:ceo` may decide. Roles and tenants come only from the
+   verified Clerk token, never from the request.
+
+Defaults kept unless the user says otherwise (not new decisions):
+- Duplicate decisions return 409 with no extra audit row (the stricter DoD rule).
+- Environment names: Ops keeps `OPS_DATABASE_URL` and `GYSM_WEBHOOK_SECRET`; the
+  core app keeps its own `DATABASE_URL`. No core credential is renamed.
+
+## Verified state 2026-12-24 (metadata and anonymous checks only)
+
+- `staging` exists at `02a3010` (same commit as `main`). PR #26
+  (`feat/ops-staging-review` → `staging`, head `b5eea67`) is open and draft.
+- Preview deployment `dpl_4vTDDWmfNpjYP6MDCgofcshQjj77` is READY on `b5eea67`,
+  built after the Preview Ops variables were last changed.
+- Preview variables present by name: `OPS_DATABASE_URL` and
+  `GYSM_WEBHOOK_SECRET` (all Preview branches, not branch-scoped), plus
+  branch-scoped Clerk keys for `feat/ops-staging-review`. Values were not read.
+  Preview also shares the production `DATABASE_URL`; Ops never reads it.
+- `GET /api/ops/health` on that preview returns 200 with `database: not checked`;
+  anonymous `GET /api/ops/snapshot` returns 401.
+- Not verified: which Neon branch `OPS_DATABASE_URL` targets, migration state,
+  `gysm_app` LOGIN, tenant rows, or any authenticated Live Mode roundtrip.
+
+## Current blockers (2026-12-24)
+
+- Create the `ops-staging` Neon branch, run `001_ops.sql` there, enable
+  `gysm_app` LOGIN with a password set in Neon, provision a test tenant, and put
+  that branch's restricted pooled URL in Preview `OPS_DATABASE_URL` (ideally
+  scoped to the Ops branches only). These are administrator steps for the user.
+- Then redeploy the preview and run the Definition of Done roundtrip.
+- Audit v2, `approved_for_posting`, `external_ref`, server-signed
+  `/demo/replay`, tenant-configurable threshold and the CI gate are still to build.
+
+## Superseded blockers (2026-12-23, kept for history)
+
+These notes were accurate on 2026-12-23 and are no longer current.
 
 - No `staging` branch exists (verified through GitHub branch/commit lookup).
   The available publisher can create/update feature PRs but cannot directly create
