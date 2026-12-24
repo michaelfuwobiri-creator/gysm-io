@@ -45,6 +45,13 @@ function Icon({
   );
 }
 const empty: Snapshot = { events: [], approvals: [], audit_logs: [] };
+// Live API Mode is offered only where an Ops database is configured: Vercel
+// Preview/development builds, or anywhere NEXT_PUBLIC_OPS_LIVE is "true".
+// Production (gysm.io) shows Demo Mock Mode only until the Live roundtrip is
+// verified, so a public visitor never hits an unprovisioned database.
+const LIVE_ALLOWED =
+  process.env.NEXT_PUBLIC_OPS_LIVE === "true" ||
+  (!!process.env.NEXT_PUBLIC_VERCEL_ENV && process.env.NEXT_PUBLIC_VERCEL_ENV !== "production");
 export default function OpsWorkspace() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [locale, setLocale] = useState<Locale>("en");
@@ -200,6 +207,7 @@ export default function OpsWorkspace() {
           </span>
         </section>
         <div className={styles.modebar}>
+          {LIVE_ALLOWED && (<>
           <label>
             {t("base")}
             <input
@@ -216,6 +224,7 @@ export default function OpsWorkspace() {
           >
             {t(live ? "demo" : "live")}
           </button>
+          </>)}
           <button
             className={styles.textButton}
             disabled={busy}
