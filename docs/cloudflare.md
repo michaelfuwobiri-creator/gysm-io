@@ -15,14 +15,23 @@ Cloudflare dashboard > Workers & Pages > Create application > GitHub > `gysm-io`
 
 ## Needed here but not on Vercel
 - `ALLOWED_ORIGIN`: exact site origins for the Ops API, comma separated. Vercel fills this in itself.
-- `VERCEL_SANDBOX_TOKEN`: a Vercel access token. Agent/Shell still run in Vercel Sandbox and lose the
-  automatic login they get on Vercel. This only works while the Vercel team is active.
 - `OPS_DATABASE_URL`, `GYSM_WEBHOOK_SECRET`: only if Ops should go live. Production on Vercel never had
   them, so Ops there is the demo.
 
+## How it fits the Free plan
+- `Server` (Durable Object) runs the app: 30 s of CPU per request instead of a Worker's 10 ms.
+- `Workspace` (Durable Object) is one private folder and simulated shell per user, replacing Vercel
+  Sandbox for the Agent and Shell. 25 MB and 2,000 files each. No node, npm, python, git or internet.
+  Files people had in Vercel Sandbox are not copied; published sites are in the database and are safe.
+- Agent turns run 3 steps per request and continue by themselves, to stay under 50 outside calls.
+- Daily Free allowance: 100,000 requests and 13,000 GB-s of object time (about 28 hours of one
+  object being active). Past that, requests fail until 00:00 UTC. Workers Paid removes this.
+
+## Demo or judging accounts
+New accounts have no credits, so the Agent asks them to subscribe. Create the account, then put its
+Clerk user id in `UNLIMITED_USER_IDS` (comma separated).
+
 ## Before copying variables
-- Use the Workers Paid plan (from $5/month). Free allows 10 ms of CPU per request; pages measured
-  about 13-25 ms locally, so Free would fail intermittently.
 - `BACKEND_ENCRYPTION_KEY` must be the original value. A new one makes every stored connection and
   database password unreadable.
 - Vercel hides "sensitive" values after saving, so take those from each provider's dashboard.

@@ -5,6 +5,14 @@
   "compatibility_date": "2026-12-28",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Server runs the app; Workspace holds each user's Agent files (see cloudflare/).
+  "durable_objects": {
+    "bindings": [
+      { "name": "SERVER", "class_name": "Server" },
+      { "name": "WORKSPACE", "class_name": "Workspace" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Server", "Workspace"] }],
   "workers_dev": true,
   // Keep variables set in the Cloudflare dashboard when deploying.
   "keep_vars": true,

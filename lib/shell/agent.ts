@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { SHELL_MODEL, SHELL_CREDITS_PER_COMMAND, shellCreditsForUsage } from "@/lib/credits-constants";
 import { chargeCredits } from "@/lib/credits";
+import { onWorkers } from "@/lib/runtime";
 import { runInSandbox } from "./sandbox";
 
 // The GYSM Shell agent: Claude with two tools (run a command, share a
@@ -69,7 +70,7 @@ const TOOLS: Anthropic.Tool[] = [
 ];
 
 function systemPrompt(mode: ShellMode, cwd: string): string {
-  return `You are GYSM Shell, a friendly assistant that gets things done on the user's own cloud Linux computer (Ubuntu, with Python 3, Node.js, git, curl and common tools; passwordless sudo; internet access). Most users are on a phone and many have never used a terminal.
+  return `You are GYSM Shell, a friendly assistant that gets things done on the user's own cloud Linux computer (${onWorkers() ? "a simulated bash shell with file and text tools such as ls, cat, grep, sed, awk and jq; there is no Python, Node.js, git, curl, sudo or internet access, so say so plainly if a task needs them" : "Ubuntu, with Python 3, Node.js, git, curl and common tools; passwordless sudo; internet access"}). Most users are on a phone and many have never used a terminal.
 
 How to work:
 - Do the task with run_command, one command at a time. Look at each result before the next step.

@@ -30,6 +30,25 @@ const CREDENTIALS = process.env.VERCEL_SANDBOX_TOKEN
     }
   : {};
 
+type RemoteWorkspace = {
+  exec(command: string, cwd: string | null, timeoutMs: number): Promise<{ output: string; exitCode: number; cwd: string }>;
+  writeFiles(files: { path: string; content: Uint8Array }[]): Promise<void>;
+  readFile(path: string): Promise<Uint8Array | null>;
+};
+
+// On Cloudflare each user has their own Workspace object (cloudflare/workspace.mjs)
+// instead of a Vercel Sandbox. OpenNext publishes the bindings under this symbol.
+function cloudflareWorkspace(userId: string): RemoteWorkspace | null {
+  const ns = (globalThis as any)[Symbol.for("__cloudflare-context__")]?.env?.WORKSPACE;
+  return ns ? ns.get(ns.idFromName(sandboxNameFor(userId))) : null;
+}
+
+/** The two file operations the Agent and Shell need, whichever host runs them. */
+export type UserFiles = {
+  writeFiles(files: { path: string; content: string | Uint8Array }[]): Promise<void>;
+  readFileToBuffer(file: { path: string }): Promise<Buffer | null>;
+};
+
 const CWD_MARKER = "__GYSM_CWD__";
 
 // Runs the user's command inside bash, from the directory they were last
@@ -68,7 +87,19 @@ export function isSnapshotGone(error: any): boolean {
   return status === 410 || /no snapshot available|snapshot_not_found/i.test(String(error?.message || ""));
 }
 
-export async function getUserSandbox(userId: string): Promise<Sandbox> {
+export async function getUserSandbox(userId: string): Promise<UserFiles> {
+  const remote = cloudflareWorkspace(userId);
+  if (!remote) return getVercelSandbox(userId);
+  return {
+    writeFiles: (files) => remote.writeFiles(files.map((f) => ({ path: f.path, content: typeof f.content === "string" ? new TextEncoder().encode(f.content) : new Uint8Array(f.content) }))),
+    readFileToBuffer: async ({ path }) => {
+      const data = await remote.readFile(path);
+      return data ? Buffer.from(data) : null;
+    },
+  };
+}
+
+async function getVercelSandbox(userId: string): Promise<Sandbox> {
   const name = sandboxNameFor(userId);
   const params = {
     ...CREDENTIALS,
@@ -115,8 +146,21 @@ export type RunResult = {
   timedOut: boolean;
 };
 
+function tidyOutput(raw: string): { output: string; truncated: boolean } {
+  const output = raw.replace(ANSI, "").replace(/\r(?!\n)/g, "\n").replace(/\s+$/, "");
+  if (output.length <= MAX_OUTPUT_CHARS) return { output, truncated: false };
+  const head = output.slice(0, MAX_OUTPUT_CHARS / 3);
+  const tail = output.slice(-(MAX_OUTPUT_CHARS * 2) / 3);
+  return { output: `${head}\n\n... [${output.length - MAX_OUTPUT_CHARS} characters cut] ...\n\n${tail}`, truncated: true };
+}
+
 export async function runInSandbox(userId: string, command: string, cwd?: string | null): Promise<RunResult> {
-  const sandbox = await getUserSandbox(userId);
+  const remote = cloudflareWorkspace(userId);
+  if (remote) {
+    const r = await remote.exec(command, cwd ?? null, COMMAND_TIMEOUT_MS);
+    return { ...tidyOutput(r.output), exitCode: r.exitCode, cwd: r.cwd, timedOut: false };
+  }
+  const sandbox = await getVercelSandbox(userId);
   const env: Record<string, string> = { GYSM_CMD: command, TERM: "dumb", PAGER: "cat", GIT_PAGER: "cat" };
   if (cwd) env.GYSM_CWD = cwd;
 
@@ -149,16 +193,7 @@ export async function runInSandbox(userId: string, command: string, cwd?: string
     raw = raw.slice(0, markerAt);
   }
 
-  let output = raw.replace(ANSI, "").replace(/\r(?!\n)/g, "\n").replace(/\s+$/, "");
-  let truncated = false;
-  if (output.length > MAX_OUTPUT_CHARS) {
-    const head = output.slice(0, MAX_OUTPUT_CHARS / 3);
-    const tail = output.slice(-(MAX_OUTPUT_CHARS * 2) / 3);
-    output = `${head}\n\n... [${output.length - MAX_OUTPUT_CHARS} characters cut] ...\n\n${tail}`;
-    truncated = true;
-  }
-
-  return { output, exitCode, cwd: newCwd, truncated, timedOut };
+  return { ...tidyOutput(raw), exitCode, cwd: newCwd, timedOut };
 }
 
 // Vercel functions cap request/response bodies at ~4.5 MB.

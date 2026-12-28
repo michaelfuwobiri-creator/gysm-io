@@ -373,15 +373,15 @@ export default function AgentClient({
   const push = useCallback((item: Item) => setItems((prev) => [...prev, item]), []);
 
   const send = useCallback(
-    async (body: { text?: string; attachments?: { name: string; mime: string; data: string }[]; decision?: { toolCallId: string; approve: boolean; secret?: string }; clientResult?: ClientResult }) => {
+    async (body: { text?: string; attachments?: { name: string; mime: string; data: string }[]; decision?: { toolCallId: string; approve: boolean; secret?: string }; clientResult?: ClientResult; resumeSteps?: number }) => {
       // A fresh message or decision starts a new run; a continuation of a run
       // the user already stopped (a local tool result) must not go on.
-      if (body.clientResult && stoppedRef.current) {
+      if ((body.clientResult || body.resumeSteps) && stoppedRef.current) {
         setBusy(false);
         setActivity("");
         return;
       }
-      if (!body.clientResult) stoppedRef.current = false;
+      if (!body.clientResult && !body.resumeSteps) stoppedRef.current = false;
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       setBusy(true);
@@ -389,12 +389,13 @@ export default function AgentClient({
       setQuestion(null);
       if (body.text) setPlan([]);
       let clientCall: ClientCall | null = null;
+      let resumeSteps = 0;
       try {
         const res = await fetch("/api/agent", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: ctrl.signal,
-          body: JSON.stringify({ ...body, messages: messagesRef.current, localFolder: folderRef.current ? folderRef.current.name : undefined, autonomy: grantRef.current && grantRef.current.used < grantRef.current.maxSteps ? grantRef.current : undefined }),
+          body: JSON.stringify({ ...body, canResume: true, messages: messagesRef.current, localFolder: folderRef.current ? folderRef.current.name : undefined, autonomy: grantRef.current && grantRef.current.used < grantRef.current.maxSteps ? grantRef.current : undefined }),
         });
         if (!res.ok || !res.body) {
           const j = await res.json().catch(() => ({}));
@@ -444,6 +445,7 @@ export default function AgentClient({
             messagesRef.current = e.messages;
             setMessages(e.messages);
           } else if (e.type === "client_tool") clientCall = { toolCallId: e.toolCallId, name: e.name, args: e.args, summary: e.summary, write: e.write };
+          else if (e.type === "continue") resumeSteps = Number(e.steps) || 0;
           else if (e.type === "error") push({ id: uid(), kind: "note", text: e.error, tone: "error" });
         };
         for (;;) {
@@ -465,6 +467,8 @@ export default function AgentClient({
         // The agent asked for something on the user's computer: run it here
         // (reads) or ask first (writes), then continue the same turn.
         if (clientCall && !stoppedRef.current) await runClientCallRef.current(clientCall);
+        // The server split this turn into slices: carry straight on.
+        if (resumeSteps && !stoppedRef.current) await sendRef.current({ resumeSteps });
         // A long autonomous job continues in a fresh request.
         if (pauseRef.current && !stoppedRef.current && grantRef.current) {
           pauseRef.current = false;

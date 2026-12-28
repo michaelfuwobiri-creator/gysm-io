@@ -1,4 +1,5 @@
 // Pure helpers for GYSM Agent (no I/O, so they can be unit tested).
+import { onWorkers } from "@/lib/runtime";
 import { storesEnabled } from "@/lib/stores/core";
 import { PROVIDER_GUIDES, isKeyedProvider } from "@/lib/stores/integrations";
 
@@ -8,6 +9,10 @@ export const MAX_READ_BYTES = 100_000;
 export const MAX_DEPLOY_FILES = 300;
 export const MAX_DEPLOY_BYTES = 4 * 1024 * 1024;
 export const MAX_STEPS_PER_TURN = 12;
+// Cloudflare's Free plan allows 50 outside calls per request, and one step can
+// use about 12 (model, credits, log). There a turn runs in short slices and the
+// page continues it in a new request, so the user still sees a single job.
+export const WORKERS_STEPS_PER_SLICE = 3;
 
 export type ToolName =
   | "write_file"
@@ -1000,13 +1005,24 @@ export const STORE_TOOL_DEFS = [
   },
 ];
 
-export function agentToolsFor(hasLocalFolder: boolean, hasBrowser = false) {
+function toolsForClient(hasLocalFolder: boolean, hasBrowser = false) {
   return [
     ...OFFERED_TOOLS,
     ...(storesEnabled() ? STORE_TOOL_DEFS : []),
     ...(hasLocalFolder ? LOCAL_TOOL_DEFS : []),
     ...(hasBrowser ? BROWSER_TOOL_DEFS : []),
   ];
+}
+
+// On Cloudflare the workspace is a simulated shell (cloudflare/workspace.mjs), not
+// a Linux VM, so the model must not plan around programs that aren't there.
+const LITE_SHELL =
+  "Run one bash command in the user's private workspace. It has the usual file and text tools (ls, cat, cp, mv, rm, mkdir, find, grep, rg, sed, awk, sort, jq, gzip, diff, tree, base64) and shell scripting, but NO node, npm, python, git, curl, tar, zip, sudo or internet, and it cannot start servers. It starts in the workspace root; `cd` does not persist between calls. Use it to inspect and organise files.";
+
+export function agentToolsFor(...args: Parameters<typeof toolsForClient>): ReturnType<typeof toolsForClient> {
+  const tools = toolsForClient(...args);
+  if (!onWorkers()) return tools;
+  return tools.map((t: any) => (t.function?.name === "run_command" ? { ...t, function: { ...t.function, description: LITE_SHELL } } : t)) as ReturnType<typeof toolsForClient>;
 }
 
 /** Label for the private box the user types a store secret into. */
@@ -1068,8 +1084,12 @@ export function checkLocalCall(name: string, args: any): string | null {
 export const APPROVAL_TOOLS: ToolName[] = ["deploy", "create_db_table", "setup_user_profiles", "connect_domain", "set_env", "store_create", "store_connect", "store_payments_link", "store_update", "store_remove_product", "store_remove_service", "store_cancel_booking", "store_set_shipping", "store_buy_label", "store_mark_shipped"];
 
 export function systemPrompt(localFolder?: string | null, memory?: string, browser = false, autonomous = false): string {
-  return systemPromptBase() + (memory || "") + (localFolder ? localFolderPrompt(localFolder) : "") + (browser ? browserPrompt() : "") + (autonomous ? autonomousPrompt() : "");
+  return systemPromptBase() + (onWorkers() ? LITE_SHELL_PROMPT : "") + (memory || "") + (localFolder ? localFolderPrompt(localFolder) : "") + (browser ? browserPrompt() : "") + (autonomous ? autonomousPrompt() : "");
 }
+
+const LITE_SHELL_PROMPT = `
+
+Your workspace here has file and text tools only: no node, npm, python, git or internet in run_command, and no build step. Write plain HTML, CSS and JavaScript that works as is; do not use a framework that needs building, and never tell the user you ran or installed something you could not. To verify a site, read the files back and check them, and use review_site after it is live. Make files such as CSV, SVG, HTML or text directly with write_file; if asked for a PDF or spreadsheet, offer a print-ready HTML page or a CSV instead.`;
 
 function autonomousPrompt(): string {
   return `

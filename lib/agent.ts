@@ -1,5 +1,6 @@
 import { usageBlockedError } from "@/lib/planUsage";
 import OpenAI from "openai";
+import { onWorkers } from "@/lib/runtime";
 import { chargeCredits } from "@/lib/credits";
 import {
   AGENT_CREDITS_PER_COMMAND,
@@ -12,6 +13,7 @@ import {
 import {
   MAX_LOCAL_READ_CHARS,
   MAX_STEPS_PER_TURN,
+  WORKERS_STEPS_PER_SLICE,
   agentToolsFor,
   storeSecretLabel,
   checkLocalCall,
@@ -54,6 +56,8 @@ export type AgentEvent =
   // The agent asks to work on its own; the user's answer comes back as `autonomy` on the next request.
   | { type: "autonomy_request"; goal: string; scopes: AutonomyScope[]; maxSteps: number }
   // Where the autonomous budget stands. `pause` means this request ran long: the browser should continue.
+  // This slice of the turn is over; the browser should carry on in a new request.
+  | { type: "continue"; steps: number }
   | { type: "autonomy"; used: number; max: number; pause?: boolean; exhausted?: boolean }
   // A service the user has to connect themselves (they approve on the provider's own page).
   | { type: "connect"; service: "supabase"; project: string; projectId: string }
@@ -112,6 +116,10 @@ export async function runAgentTurn(opts: {
   localFolder?: string | null;
   /** The browser's result for a pending local_* tool call. */
   clientResult?: { toolCallId: string; ok: boolean; output: string; declined?: boolean };
+  /** Steps already done when the browser continues a turn split into slices (see WORKERS_STEPS_PER_SLICE). */
+  resumeSteps?: number;
+  /** The client understands `continue` events. The Chrome extension doesn't, so its turns run whole. */
+  canResume?: boolean;
   /** Files attached to this message (validated by the route). */
   attachments?: CleanAttachment[];
   /** The "what you remember" prompt section, loaded by the route. */
@@ -201,6 +209,8 @@ export async function runAgentTurn(opts: {
     if (userText) messages.push({ role: "user", content: userText });
   } else if (userText) {
     messages.push({ role: "user", content: userText });
+  } else if (opts.resumeSteps && messages[messages.length - 1]?.role === "tool") {
+    // Carrying on after a finished tool result; nothing to add.
   } else {
     emit({ type: "error", error: "Nothing to do." });
     return;
@@ -211,7 +221,17 @@ export async function runAgentTurn(opts: {
   try {
     // Plan updates only redraw a checklist, so a few of them don't use up the step budget.
     let freePlanCalls = 6;
-    for (let step = 0; step < MAX_STEPS_PER_TURN; step++) {
+    const firstStep = Math.min(opts.resumeSteps ?? 0, MAX_STEPS_PER_TURN - 1);
+    const lastTool = () => messages.filter((m) => m.role === "assistant" && m.tool_calls?.length).at(-1)?.tool_calls?.[0]?.function?.name;
+    for (let step = firstStep; step < MAX_STEPS_PER_TURN; step++) {
+      if (onWorkers() && opts.canResume && !opts.signal?.aborted && !exhausted && messages[messages.length - 1]?.role === "tool") {
+        // review_site and deploy make many calls of their own, so end the slice after them.
+        const heavy = ["review_site", "deploy"].includes(lastTool() ?? "") && (step > firstStep || !!opts.decision);
+        if (heavy || step - firstStep >= WORKERS_STEPS_PER_SLICE) {
+          emit({ type: "continue", steps: Math.max(1, step) });
+          break;
+        }
+      }
       // Stop pressed: don't start another model call or tool run.
       if (opts.signal?.aborted) break;
       if (auto && Date.now() - startedAt > AUTONOMY_SLICE_MS) {

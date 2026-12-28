@@ -40,6 +40,7 @@
     "@vercel/sandbox": "^3.5.1",
     "express": "^5.3.0",
     "jszip": "^3.10.1",
+    "just-bash": "3.6.5",
     "next": "^14.2.35",
     "next-intl": "^3.26.3",
     "openai": "^7.4.0",

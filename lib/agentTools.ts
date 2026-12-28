@@ -419,10 +419,12 @@ export async function toolListDir(userId: string, args: any): Promise<ToolResult
     rel = c;
   }
   const depth = Math.min(4, Math.max(1, Math.floor(Number(args?.depth)) || 2));
+  const opts = `-mindepth 1 -maxdepth ${depth} -not -path '*/node_modules*' -not -path '*/.git/*' -not -name .git`;
   const root = await workspaceRoot(userId);
   const r = await runInSandbox(
     userId,
-    `cd -- ${quote(rel)} 2>/dev/null && find . -mindepth 1 -maxdepth ${depth} -not -path '*/node_modules*' -not -path '*/.git/*' -not -name .git -printf '%y %p\\n' | sort -k2 | head -300`,
+    // Two plain finds instead of -printf '%y', which the Cloudflare shell lacks.
+    `cd -- ${quote(rel)} 2>/dev/null && { find . ${opts} -type d | sed 's/^/d /'; find . ${opts} -not -type d | sed 's/^/f /'; } | sort -k2 | head -300`,
     root
   );
   if (r.exitCode !== 0 && !r.output) return { ok: false, output: `Folder not found: ${rel}` };
@@ -439,7 +441,8 @@ export async function toolSearch(userId: string, args: any): Promise<ToolResult>
     rel = c;
   }
   const root = await workspaceRoot(userId);
-  const flags = args?.ignore_case === true ? "-rnIEi" : "-rnIE";
+  // -I (skip binary files) isn't supported by the Cloudflare shell.
+  const flags = `-rn${onWorkers() ? "" : "I"}E${args?.ignore_case === true ? "i" : ""}`;
   const r = await runInSandbox(
     userId,
     `grep ${flags} --exclude-dir=node_modules --exclude-dir=.git -m 20 -e ${quote(pattern)} -- ${quote(rel)} | head -100`,

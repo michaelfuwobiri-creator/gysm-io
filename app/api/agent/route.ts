@@ -53,7 +53,10 @@ export async function POST(req: Request) {
   const att = cleanAttachments(body?.attachments);
   if (att.error) return Response.json({ error: att.error }, { status: 400 });
 
-  if (!userText && !decision && !clientResult && att.files.length === 0) {
+  // Set by the page when it continues a turn the server split into slices.
+  const resumeSteps = Number.isInteger(body?.resumeSteps) && body.resumeSteps > 0 ? Math.min(body.resumeSteps, 100) : undefined;
+
+  if (!userText && !decision && !clientResult && !resumeSteps && att.files.length === 0) {
     return Response.json({ error: "Tell the agent what to build." }, { status: 400 });
   }
 
@@ -76,7 +79,7 @@ export async function POST(req: Request) {
         }
       };
       try {
-        await runAgentTurn({ userId: user.id, history, userText: userText || undefined, decision, localFolder, clientResult, memory, browser: body?.browser === true, autonomy: cleanAutonomy(body?.autonomy), attachments: att.files, signal: req.signal, emit });
+        await runAgentTurn({ userId: user.id, history, userText: userText || undefined, decision, localFolder, clientResult, memory, browser: body?.browser === true, autonomy: cleanAutonomy(body?.autonomy), attachments: att.files, resumeSteps, canResume: body?.canResume === true, signal: req.signal, emit });
       } catch (error: any) {
         console.error("[agent] turn failed:", error?.message || error);
         emit({ type: "error", error: "Couldn't reach your workspace. Please try again in a moment." });
