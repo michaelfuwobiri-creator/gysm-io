@@ -8,10 +8,18 @@ import { runtimeDatabaseUrl } from './config';
 export type Identity = { subject: string; actor: string; ceo: boolean } | { tenant: string; actor: string; ceo: false };
 const auditColumns = 'id, tenant_id, created_at, action, actor, target_ref, payload, payload_hash, prev_hash, entry_hash';
 const dated = (row: any) => Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null).map(([k,v]) => [k, v instanceof Date ? v.toISOString() : v]));
+const onWorkers = () => (globalThis as any).navigator?.userAgent === 'Cloudflare-Workers';
 export class OpsStore {
   private pool?: Pool;
   constructor(pool?: Pool) { this.pool = pool; }
-  private database() { return this.pool ||= new Pool({ connectionString: runtimeDatabaseUrl(), max: 3, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000 }); }
+  private database() {
+    if (this.pool) return this.pool;
+    const options = { connectionString: runtimeDatabaseUrl(), max: 3, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000 };
+    // Cloudflare Workers forbid using a socket opened by another request, so
+    // take a single-use pool per transaction there. Neon's pooler does the reuse.
+    if (onWorkers()) return new Pool({ ...options, max: 1, maxUses: 1 });
+    return this.pool = new Pool(options);
+  }
   async transaction<T>(identity: Identity, work: (client: PoolClient, tenant: string) => Promise<T>): Promise<T> {
     const client = await this.database().connect();
     try {

@@ -9,8 +9,23 @@ const withNextIntl = createNextIntlPlugin('./i18n/request.js');
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  webpack(config, { isServer }) {
-    if (isServer) {
+  // Pages API routes (pages/api/ops) normally load node_modules at runtime,
+  // which Workers can't do, so bundle them for that target only.
+  ...(process.env.DEPLOY_TARGET === 'cloudflare'
+    ? { experimental: { bundlePagesExternals: true, serverComponentsExternalPackages: ['pg'] } }
+    : {}),
+  webpack(config, { isServer, webpack }) {
+    if (isServer && process.env.DEPLOY_TARGET === 'cloudflare') {
+      // Workers have no node_modules at runtime, so Nest must be bundled.
+      // These are Nest's optional peers: it loads them in a try/catch, and
+      // IgnorePlugin makes that lookup fail the same way it does on Node.
+      config.plugins.push(new webpack.IgnorePlugin({
+        resourceRegExp: /^(@nestjs\/(microservices|websockets)(\/.*)?|class-validator|class-transformer)$/,
+      }));
+      // pg stays external so the Workers build picks its cloudflare:sockets variant.
+      config.externals.push(({ request }, callback) =>
+        request === 'pg' ? callback(null, 'commonjs pg') : callback());
+    } else if (isServer) {
       // Keep Nest's optional transport discovery out of webpack. Next traces
       // these installed server-only packages into the API function instead.
       config.externals.push(({ request }, callback) => {

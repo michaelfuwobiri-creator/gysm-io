@@ -21,6 +21,15 @@ const SANDBOX_VCPUS = Number(process.env.SHELL_SANDBOX_VCPUS) || 2;
 const COMMAND_TIMEOUT_MS = 90 * 1000;
 const MAX_OUTPUT_CHARS = 12_000;
 
+// Off Vercel there is no automatic OIDC login, so use an access token instead.
+const CREDENTIALS = process.env.VERCEL_SANDBOX_TOKEN
+  ? {
+      token: process.env.VERCEL_SANDBOX_TOKEN,
+      teamId: process.env.VERCEL_TEAM_ID || "team_NIHpfInKBWwxPGItpVWmuNAl",
+      projectId: process.env.VERCEL_PROJECT_ID || "prj_ZEgQaOQQkgjeHWnCVGyzpkkX26Jz",
+    }
+  : {};
+
 const CWD_MARKER = "__GYSM_CWD__";
 
 // Runs the user's command inside bash, from the directory they were last
@@ -62,6 +71,7 @@ export function isSnapshotGone(error: any): boolean {
 export async function getUserSandbox(userId: string): Promise<Sandbox> {
   const name = sandboxNameFor(userId);
   const params = {
+    ...CREDENTIALS,
     name,
     persistent: true,
     timeout: SANDBOX_TIMEOUT_MS,
@@ -85,7 +95,7 @@ export async function getUserSandbox(userId: string): Promise<Sandbox> {
     // the empty shell and start a fresh workspace under the same name.
     console.error("[sandbox] stale sandbox with no snapshot, recreating:", error?.message || error);
     try {
-      const stale = await Sandbox.get({ name, resume: false });
+      const stale = await Sandbox.get({ ...CREDENTIALS, name, resume: false });
       await stale.delete();
     } catch (deleteError: any) {
       if (deleteError?.response?.status !== 404) console.error("[sandbox] couldn't delete stale sandbox:", deleteError?.message || deleteError);

@@ -14,3 +14,7 @@ Claude outputs/
 *.bundle
 *.tgz
 lawyer-consultation-checklist.md
+
+.open-next/
+.wrangler/
+.dev.vars

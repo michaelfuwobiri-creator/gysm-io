@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gysm-io",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-28",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "workers_dev": true,
+  // Keep variables set in the Cloudflare dashboard when deploying.
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  // OFF until gysm.io points here AND the Vercel crons are removed: these jobs
+  // send outreach and email, so running on both hosts would send twice.
+  // To enable: ["0 13 * * *", "17 15 * * MON-FRI", "0 14 * * *", "0 9 * * MON"]
+  "triggers": { "crons": [] }
+}
