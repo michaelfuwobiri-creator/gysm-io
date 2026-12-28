@@ -4,6 +4,7 @@ import { neon } from '@neondatabase/serverless'
 import createIntlMiddleware from 'next-intl/middleware'
 import { routing } from './i18n/routing'
 import { checkRateLimit } from './lib/rateLimit'
+import { onWorkers } from './lib/runtime'
 import { isUserContentHost } from './lib/userContent'
 import { slugFromHost } from './lib/previewSlug'
 import { storeSlugFromHost, storesEnabled } from './lib/stores/core'
@@ -80,7 +81,7 @@ const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null
 function isKnownHost(host: string): boolean {
   const bare = host.split(':')[0]
   if (bare === 'gysm.io' || bare === 'www.gysm.io' || bare === 'localhost' || bare === '127.0.0.1') return true
-  if (bare.endsWith('.vercel.app')) return true
+  if (bare.endsWith('.vercel.app') || bare.endsWith('.workers.dev')) return true
   return false
 }
 
@@ -136,6 +137,8 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
     // fallback for local dev and any proxy in between that sets it.
     const ip =
       (req as any).ip ||
+      // Set by Cloudflare itself; a caller can prepend to x-forwarded-for.
+      (onWorkers() && req.headers.get('cf-connecting-ip')) ||
       req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
       req.headers.get('x-real-ip') ||
       'unknown'
@@ -203,6 +206,6 @@ export const config = {
     // still skip the middleware.
     { source: '/:path*', has: [{ type: 'host', value: '^(?:www\\.)?(?!www\\.)[a-z0-9-]+\\.gysm\\.io$' }] },
     // A user's own domain: its files (styles.css, app.js, images) are served by the middleware too.
-    { source: '/:path*', has: [{ type: 'host', value: '^(?!(?:[a-z0-9-]+\\.)*gysm\\.io(?::\\d+)?$)(?!.*\\.vercel\\.app$)(?!localhost)(?!127\\.0\\.0\\.1).+' }] },
+    { source: '/:path*', has: [{ type: 'host', value: '^(?!(?:[a-z0-9-]+\\.)*gysm\\.io(?::\\d+)?$)(?!.*\\.vercel\\.app$)(?!.*\\.workers\\.dev$)(?!localhost)(?!127\\.0\\.0\\.1).+' }] },
   ],
 }

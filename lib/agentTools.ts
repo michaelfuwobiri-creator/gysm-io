@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import dns from "dns";
 import http from "http";
 import https from "https";
+import { onWorkers } from "@/lib/runtime";
 import { sql } from "@/lib/db";
 import { PUBLISH_READ_LIMITS, publishAgentSite } from "@/lib/agentPublish";
 import { getConnection, getValidAccessToken, type ConnectedBackend } from "@/lib/backendStore";
@@ -551,7 +552,31 @@ function safeLookup(hostname: string, options: any, callback: any) {
   });
 }
 
+// Workers can't run a custom DNS lookup inside a request. Cloudflare's own
+// fetch() refuses private, loopback and link-local targets after resolving the
+// name (error 1016/1003/1024), so the same guarantee comes from the platform.
+async function getOnceWorkers(url: URL): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
+  const res = await fetch(url, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(10_000),
+    headers: { "User-Agent": "GYSM-Agent/1.0", Accept: "text/html,text/plain,application/json,*/*;q=0.5" },
+  });
+  const chunks: Buffer[] = [];
+  let size = 0;
+  const reader = res.body?.getReader();
+  while (reader && size < FETCH_MAX_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const c = Buffer.from(value).subarray(0, FETCH_MAX_BYTES - size);
+    size += c.length;
+    chunks.push(c);
+  }
+  await reader?.cancel().catch(() => {});
+  return { status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.concat(chunks) };
+}
+
 function getOnce(url: URL): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
+  if (onWorkers()) return getOnceWorkers(url);
   return new Promise((resolve, reject) => {
     const lib = url.protocol === "https:" ? https : http;
     const req = lib.request(

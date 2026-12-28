@@ -9,6 +9,14 @@
 // the Vercel API for this account -- overridable by env if that ever
 // changes.
 
+import { onWorkers } from "@/lib/runtime";
+import { previewBaseDomain } from "@/lib/previewSlug";
+
+// On Cloudflare a wildcard route serves every <name>.gysm.io, so those need no
+// registration. People's own domains would still be attached to Vercel, which
+// would point them at a server that isn't running GYSM, so refuse instead.
+const isPlatformHost = (domain: string) => domain.endsWith(`.${previewBaseDomain()}`);
+
 const VERCEL_API_TOKEN = process.env.VERCEL_API_TOKEN;
 const VERCEL_TEAM_ID = process.env.VERCEL_TEAM_ID || "team_NIHpfInKBWwxPGItpVWmuNAl";
 const VERCEL_PROJECT_ID = process.env.VERCEL_PROJECT_ID || "prj_ZEgQaOQQkgjeHWnCVGyzpkkX26Jz";
@@ -46,6 +54,7 @@ export async function addDomainToProject(domain: string): Promise<{
   verified: boolean;
   verification: VercelVerification[];
 }> {
+  if (onWorkers()) throw new Error("Connecting your own domain isn't available yet. Your site stays live on its gysm.io address.");
   const data = await vercelFetch(`/v10/projects/${VERCEL_PROJECT_ID}/domains`, {
     method: "POST",
     body: JSON.stringify({ name: domain }),
@@ -62,6 +71,7 @@ export async function getDomainStatus(domain: string): Promise<{
 }
 
 export async function removeDomainFromProject(domain: string): Promise<void> {
+  if (onWorkers() && isPlatformHost(domain)) return;
   await vercelFetch(`/v9/projects/${VERCEL_PROJECT_ID}/domains/${encodeURIComponent(domain)}`, {
     method: "DELETE",
   });
@@ -73,6 +83,7 @@ export async function removeDomainFromProject(domain: string): Promise<void> {
  * the host to another one (used for <name>.gysm.io -> www.<name>.gysm.io).
  */
 export async function ensureProjectDomain(domain: string, redirect?: string): Promise<void> {
+  if (onWorkers() && isPlatformHost(domain)) return;
   try {
     await vercelFetch(`/v10/projects/${VERCEL_PROJECT_ID}/domains`, {
       method: "POST",
